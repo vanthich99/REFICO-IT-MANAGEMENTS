@@ -7,7 +7,7 @@ import {
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import './App.css';
 
-const API = '/api';
+const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 const chartData = [
   { name: 'Mon', tickets: 18 }, { name: 'Tue', tickets: 24 },
   { name: 'Wed', tickets: 21 }, { name: 'Thu', tickets: 31 },
