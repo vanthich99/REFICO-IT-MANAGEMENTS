@@ -1,16 +1,16 @@
-# React + Vite
+# IT Helpdesk demo
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This Vite app can run on Vercel without a separate API or database. The demo login is:
 
-Currently, two official plugins are available:
+- Email: `admin@helpdesk.local`
+- Password: `admin123`
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Tickets are stored in the browser's local storage. They are not shared between browsers or devices and are cleared if the browser's site data is removed. This demo authentication is not suitable for real or sensitive support requests.
 
-## React Compiler
+## Run locally
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+From the repository root, install dependencies with `npm install`, then start the frontend with `npm run dev --workspace client`.
 
-## Expanding the Oxlint configuration
+## Deploy on Vercel
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Import the repository and set the Root Directory to `client`. Vercel builds the Vite app from that directory; no API URL or database configuration is needed for this demo.

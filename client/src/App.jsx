@@ -7,7 +7,19 @@ import {
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import './App.css';
 
-const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const demoTickets = [
+  { subject: 'Cannot connect to office Wi-Fi', description: 'Laptop shows connected but no internet access.', status: 'Open', priority: 'High', category: 'Network', requester: 'Sarah Chen', assignee: 'Alex Nguyen' },
+  { subject: 'Microsoft Outlook is not syncing', description: 'Outlook stopped syncing emails this morning.', status: 'In Progress', priority: 'Medium', category: 'Software', requester: 'David Kim', assignee: 'Alex Nguyen' },
+  { subject: 'VPN access request', description: 'Need VPN access for the new remote work policy.', status: 'Pending', priority: 'Low', category: 'Access', requester: 'Minh Tran', assignee: 'Jordan Lee' },
+  { subject: 'Laptop battery draining quickly', description: 'Battery drops from 80% to 20% within an hour.', status: 'Resolved', priority: 'Medium', category: 'Hardware', requester: 'Emma Wilson', assignee: 'Alex Nguyen' },
+  { subject: 'Shared folder permission denied', description: 'Cannot access the Finance shared drive.', status: 'Open', priority: 'High', category: 'Access', requester: 'James Brown', assignee: 'Jordan Lee' },
+  { subject: 'Printer not responding', description: 'Office printer HP-2200 is offline for all staff.', status: 'In Progress', priority: 'Medium', category: 'Hardware', requester: 'Lisa Park', assignee: 'Alex Nguyen' },
+].map((ticket, index) => ({
+  ...ticket,
+  id: index + 1,
+  created_at: new Date(Date.now() - index * 86400000).toISOString(),
+}));
+
 const chartData = [
   { name: 'Mon', tickets: 18 }, { name: 'Tue', tickets: 24 },
   { name: 'Wed', tickets: 21 }, { name: 'Thu', tickets: 31 },
@@ -16,10 +28,20 @@ const chartData = [
 ];
 
 function App() {
-  const [token, setToken] = useState(localStorage.getItem('helpdesk-token'));
+  const [token, setToken] = useState(localStorage.getItem('helpdesk-demo-session'));
   const [login, setLogin] = useState({ email: 'admin@helpdesk.local', password: 'admin123' });
-  const [tickets, setTickets] = useState([]);
-  const [stats, setStats] = useState({});
+  const [tickets, setTickets] = useState(() => {
+    const saved = localStorage.getItem('helpdesk-demo-tickets');
+    if (!saved) return demoTickets;
+    try {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) return parsed;
+      console.error('Saved demo tickets are not an array');
+    } catch (loadError) {
+      console.error('Could not read saved demo tickets', loadError);
+    }
+    return demoTickets;
+  });
   const [filter, setFilter] = useState('All');
   const [priority, setPriority] = useState('All');
   const [search, setSearch] = useState('');
@@ -28,77 +50,56 @@ function App() {
   const [error, setError] = useState('');
   const [sidebar, setSidebar] = useState(false);
 
-  async function api(path, options = {}) {
-    const res = await fetch(API + path, {
-      ...options,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...options.headers },
-    });
-    if (res.status === 401) {
-      localStorage.removeItem('helpdesk-token');
-      setToken(null);
-      throw new Error('Session expired');
-    }
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Request failed');
-    return data;
-  }
-
-  async function load() {
-    try {
-      const params = new URLSearchParams({ status: filter, priority, search });
-      const [ticketData, statsData] = await Promise.all([
-        api('/tickets?' + params),
-        api('/stats'),
-      ]);
-      setTickets(ticketData);
-      setStats(statsData);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   useEffect(() => {
-    if (token) load();
-  }, [token, filter, priority, search]);
+    localStorage.setItem('helpdesk-demo-tickets', JSON.stringify(tickets));
+  }, [tickets]);
 
-  async function handleLogin(e) {
+  const stats = useMemo(() => ({
+    total: tickets.length,
+    open: tickets.filter(ticket => ticket.status === 'Open').length,
+    in_progress: tickets.filter(ticket => ticket.status === 'In Progress').length,
+    resolved: tickets.filter(ticket => ticket.status === 'Resolved').length,
+    high: tickets.filter(ticket => ticket.priority === 'High').length,
+    medium: tickets.filter(ticket => ticket.priority === 'Medium').length,
+    low: tickets.filter(ticket => ticket.priority === 'Low').length,
+  }), [tickets]);
+
+  const visibleTickets = useMemo(() => tickets.filter(ticket => {
+    const matchesStatus = filter === 'All' || ticket.status === filter;
+    const matchesPriority = priority === 'All' || ticket.priority === priority;
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || ticket.subject.toLowerCase().includes(term) || ticket.requester.toLowerCase().includes(term);
+    return matchesStatus && matchesPriority && matchesSearch;
+  }), [tickets, filter, priority, search]);
+
+  function handleLogin(e) {
     e.preventDefault();
     setError('');
-    try {
-      const res = await fetch(API + '/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(login),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      localStorage.setItem('helpdesk-token', data.token);
-      setToken(data.token);
-    } catch (err) {
-      setError(err.message);
+    if (login.email !== 'admin@helpdesk.local' || login.password !== 'admin123') {
+      setError('Invalid email or password');
+      return;
     }
+    localStorage.setItem('helpdesk-demo-session', 'demo');
+    setToken('demo');
   }
 
-  async function createTicket(e) {
+  function createTicket(e) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const payload = Object.fromEntries(form.entries());
-    try {
-      await api('/tickets', { method: 'POST', body: JSON.stringify(payload) });
-      setModal(false);
-      e.currentTarget.reset();
-      load();
-    } catch (err) {
-      setError(err.message);
-    }
+    setTickets(current => [{
+      ...payload,
+      id: Date.now(),
+      status: 'Open',
+      created_at: new Date().toISOString(),
+    }, ...current]);
+    setModal(false);
+    e.currentTarget.reset();
   }
 
-  async function updateStatus(id, status) {
-    await api(`/tickets/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
-    load();
+  function updateStatus(id, status) {
+    setTickets(current => current.map(ticket => ticket.id === id ? { ...ticket, status } : ticket));
   }
-
-  const visibleTickets = useMemo(() => tickets, [tickets]);
 
   if (!token) {
     return (
@@ -108,6 +109,7 @@ function App() {
           <p className="eyebrow">IT SERVICE DESK</p>
           <h1>Welcome back</h1>
           <p className="login-subtitle">Sign in to manage support requests.</p>
+          <p className="demo-login">Demo: admin@helpdesk.local / admin123</p>
           <form onSubmit={handleLogin}>
             <label>Email address<input type="email" value={login.email} onChange={e => setLogin({ ...login, email: e.target.value })} /></label>
             <label>Password<input type="password" value={login.password} onChange={e => setLogin({ ...login, password: e.target.value })} /></label>
@@ -138,7 +140,7 @@ function App() {
           <div className="profile">
             <div className="avatar">AN</div>
             <div><strong>Alex Nguyen</strong><span>Administrator</span></div>
-            <LogOut size={17} className="logout" onClick={() => { localStorage.removeItem('helpdesk-token'); setToken(null); }} />
+            <LogOut size={17} className="logout" onClick={() => { localStorage.removeItem('helpdesk-demo-session'); setToken(null); }} />
           </div>
         </div>
       </aside>
@@ -152,7 +154,7 @@ function App() {
 
         <div className="content">
           <div className="page-heading">
-            <div><p className="eyebrow">WORKSPACE</p><h1>{active}</h1></div>
+            <div><p className="eyebrow">WORKSPACE</p><h1>{active}</h1><p className="demo-note">Demo mode · tickets are saved in this browser</p></div>
             <button className="primary-button" onClick={() => setModal(true)}><Plus size={18} /> New ticket</button>
           </div>
 
@@ -183,8 +185,8 @@ function App() {
               <div className="panel-heading"><div><h2>Priority</h2><p>Current tickets</p></div></div>
               <div className="priority-list">
                 <PriorityRow label="High" value={stats.high || 0} max={Math.max(stats.total || 1, 1)} color="#ef6a6a" />
-                <PriorityRow label="Medium" value={Math.max((stats.total || 0) - (stats.high || 0) - 1, 0)} max={Math.max(stats.total || 1, 1)} color="#f2b84b" />
-                <PriorityRow label="Low" value={1} max={Math.max(stats.total || 1, 1)} color="#52b788" />
+                <PriorityRow label="Medium" value={stats.medium || 0} max={Math.max(stats.total || 1, 1)} color="#f2b84b" />
+                <PriorityRow label="Low" value={stats.low || 0} max={Math.max(stats.total || 1, 1)} color="#52b788" />
               </div>
             </div>
           </section>
